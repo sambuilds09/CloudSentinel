@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: cloudsentinel
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      containers:
+      - name: auth-service
+        image: cloudsentinel-auth-service:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel"
+        - name: LOG_URL
+          valueFrom: { configMapKeyRef: { name: cloudsentinel-config, key: LOG_URL } }
+        - name: LOG_COLLECTOR_URL
+          value: "$(LOG_URL)/logs"
+        livenessProbe:
+          httpGet: { path: "/health", port: 8000 }
+          initialDelaySeconds: 10
+        readinessProbe:
+          httpGet: { path: "/health", port: 8000 }
+          initialDelaySeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: cloudsentinel
+spec:
+  type: ClusterIP
+  selector:
+    app: auth-service
+  ports:
+  - port: 8000
+    targetPort: 8000

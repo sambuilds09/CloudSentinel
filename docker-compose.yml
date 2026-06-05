@@ -1,0 +1,125 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: cloudsentinel
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: cloudsentinel
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudsentinel -d cloudsentinel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  log-collector:
+    build: ./services/log-collector
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+    ports:
+      - "8003:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-service:
+    build: ./services/auth-service
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+      LOG_COLLECTOR_URL: http://log-collector:8000/logs
+    ports:
+      - "8002:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      log-collector:
+        condition: service_started
+
+  threat-detector:
+    build: ./services/threat-detector
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+      LOG_URL: http://log-collector:8000/logs
+      INCIDENT_URL: http://incident-service:8000/incidents
+      ALERT_URL: http://alert-service:8000/alerts
+    ports:
+      - "8004:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      log-collector:
+        condition: service_started
+      incident-service:
+        condition: service_started
+      alert-service:
+        condition: service_started
+
+  incident-service:
+    build: ./services/incident-service
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+    ports:
+      - "8005:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  alert-service:
+    build: ./services/alert-service
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+      INCIDENT_URL: http://incident-service:8000
+    ports:
+      - "8006:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      incident-service:
+        condition: service_started
+
+  metrics-service:
+    build: ./services/metrics-service
+    ports:
+      - "8007:8000"
+
+  api-gateway:
+    build: ./services/api-gateway
+    environment:
+      DATABASE_URL: postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel
+      AUTH_URL: http://auth-service:8000
+      LOG_URL: http://log-collector:8000
+      THREAT_URL: http://threat-detector:8000
+      INCIDENT_URL: http://incident-service:8000
+      ALERT_URL: http://alert-service:8000
+      METRICS_URL: http://metrics-service:8000
+      FRONTEND_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      log-collector:
+        condition: service_started
+      threat-detector:
+        condition: service_started
+      incident-service:
+        condition: service_started
+      alert-service:
+        condition: service_started
+      metrics-service:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api-gateway
+
+volumes:
+  postgres_data:

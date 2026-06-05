@@ -1,0 +1,10 @@
+{
+  "name": "cloudsentinel-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static CloudSentinel SOC dashboard",
+  "scripts": {
+    "dev": "python -m http.server 8080",
+    "start": "python -m http.server 8080"
+  }
+}

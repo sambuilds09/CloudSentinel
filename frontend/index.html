@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudSentinel SOC</title>
+    <style>
+        :root {
+            --bg: #0b1016;
+            --surface: #121922;
+            --surface-soft: #18212d;
+            --border: #2a3745;
+            --primary: #3dd6c6;
+            --primary-strong: #22b8a8;
+            --danger: #ff4f6d;
+            --warning: #f8b84e;
+            --success: #62d982;
+            --text: #edf3f7;
+            --muted: #93a4b5;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, Segoe UI, Arial, sans-serif; }
+        body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+        input, button { font: inherit; }
+
+        #login-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg);
+            padding: 24px;
+        }
+
+        .login-card {
+            width: min(420px, 100%);
+            padding: 32px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+        }
+
+        .login-card h2 { margin-bottom: 8px; letter-spacing: 1px; }
+        .login-card p { color: var(--muted); margin-bottom: 24px; }
+
+        input {
+            width: 100%;
+            margin-bottom: 12px;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            background: var(--surface-soft);
+            outline: none;
+        }
+
+        input:focus { border-color: var(--primary); }
+
+        button {
+            min-height: 38px;
+            border: 0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 700;
+            background: var(--primary);
+            color: #06110f;
+            transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
+        }
+
+        button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        button:disabled { cursor: not-allowed; opacity: 0.55; transform: none; }
+
+        nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            padding: 18px 32px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(11, 16, 22, 0.94);
+            backdrop-filter: blur(10px);
+        }
+
+        .logo { font-size: 1.35rem; font-weight: 800; color: var(--primary); letter-spacing: 1px; text-transform: uppercase; }
+        .nav-right { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+        .user-pill { border: 1px solid var(--border); border-radius: 999px; padding: 7px 12px; color: var(--muted); background: var(--surface); font-size: 0.88rem; }
+        .status-text { color: var(--success); font-size: 0.82rem; }
+        .logout-btn { width: auto; min-height: 32px; padding: 6px 14px; color: white; background: var(--danger); }
+
+        .container {
+            display: grid;
+            grid-template-columns: 280px minmax(0, 1fr);
+            gap: 24px;
+            padding: 28px 32px;
+        }
+
+        .sidebar { display: flex; flex-direction: column; gap: 16px; }
+        .side-card, .stat-card, .panel, .health-item {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+        }
+
+        .side-card { padding: 18px; }
+        .side-card h3 { margin-bottom: 12px; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+        .sim-btn {
+            width: 100%;
+            margin-bottom: 8px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            color: var(--text);
+            background: var(--surface-soft);
+            text-align: left;
+            font-size: 0.88rem;
+        }
+
+        .sim-btn:hover { border-color: var(--primary); }
+
+        .exec-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card { min-height: 106px; padding: 18px; }
+        .stat-card h4 { margin-bottom: 8px; color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; }
+        .stat-card .val { color: var(--primary); font-size: 2rem; font-weight: 800; }
+        .stat-card.danger .val { color: var(--danger); }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.9fr);
+            gap: 18px;
+        }
+
+        .panel {
+            min-height: 400px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel.wide { grid-column: 1 / -1; min-height: 350px; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .panel h3 { font-size: 1rem; }
+        .scroll-area { flex: 1; overflow: auto; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th { color: var(--muted); text-align: left; padding: 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        td { padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        code { color: var(--primary); font-size: 0.75rem; }
+
+        .sev-pill { display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 0.72rem; font-weight: 800; }
+        .CRITICAL { color: white; background: rgba(255, 79, 109, 0.8); }
+        .HIGH { color: var(--danger); background: rgba(255, 79, 109, 0.12); }
+        .MEDIUM { color: var(--warning); background: rgba(248, 184, 78, 0.13); }
+
+        .health-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .health-item { padding: 12px; background: var(--surface-soft); }
+        .health-item h5 { color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+        .health-item div { font-size: 0.84rem; font-weight: 700; }
+        .health-bar { height: 4px; margin-top: 8px; border-radius: 2px; background: #29323d; overflow: hidden; }
+        .health-fill { height: 100%; width: 40%; background: var(--primary); }
+
+        .row-btn { width: auto; min-height: 30px; padding: 4px 10px; font-size: 0.72rem; }
+        #toast {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            z-index: 10000;
+            display: none;
+            max-width: min(420px, calc(100vw - 40px));
+            padding: 12px 18px;
+            border-radius: 8px;
+            color: var(--text);
+            background: #1f2a36;
+            border: 1px solid var(--border);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+        }
+
+        @media (max-width: 920px) {
+            nav { align-items: flex-start; padding: 16px; }
+            .container { grid-template-columns: 1fr; padding: 18px; }
+            .dashboard-grid { grid-template-columns: 1fr; }
+            .panel.wide { grid-column: auto; }
+        }
+
+        @media (max-width: 640px) {
+            nav { flex-direction: column; }
+            .nav-right { justify-content: flex-start; }
+            .health-grid { grid-template-columns: 1fr; }
+            table { min-width: 720px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="login-overlay">
+        <div class="login-card">
+            <h2>CLOUDSENTINEL</h2>
+            <p>Authorized Personnel Only</p>
+            <input type="text" id="username" placeholder="Username" value="admin">
+            <input type="password" id="password" placeholder="Password" value="admin123">
+            <button onclick="handleLogin()">AUTHENTICATE</button>
+            <div id="login-error" style="color: var(--danger); font-size: 0.85rem; margin-top: 10px; display: none;">Invalid credentials</div>
+        </div>
+    </div>
+
+    <nav>
+        <div class="logo">CloudSentinel <span style="font-weight: 400;">SOC</span></div>
+        <div class="nav-right">
+            <div class="status-text" id="ws-status">Live Monitoring Active</div>
+            <div class="user-pill" id="user-display">Agent: --</div>
+            <button class="logout-btn" onclick="logout()">LOGOUT</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <aside class="sidebar">
+            <div class="side-card">
+                <h3>Simulation Lab</h3>
+                <button class="sim-btn" onclick="triggerSim('simulate-login-attack')">Brute Force Login</button>
+                <button class="sim-btn" onclick="triggerSim('simulate-critical-attack')">Critical Attack</button>
+                <button class="sim-btn" onclick="triggerSim('simulate-admin-abuse')">Admin Route Abuse</button>
+                <button class="sim-btn" onclick="triggerSim('simulate-api-spike')">API Spike</button>
+            </div>
+            <div class="side-card">
+                <h3>System Controls</h3>
+                <button class="sim-btn" onclick="refreshData()">Refresh Dashboard</button>
+                <button class="sim-btn" onclick="resetSecurityData()" style="color: var(--danger);">Reset Security Data</button>
+            </div>
+        </aside>
+
+        <main class="content">
+            <section class="exec-summary">
+                <div class="stat-card"><h4>Logs</h4><div class="val" id="stat-logs">0</div></div>
+                <div class="stat-card danger"><h4>Threats</h4><div class="val" id="stat-threats">0</div></div>
+                <div class="stat-card danger"><h4>Incidents</h4><div class="val" id="stat-incidents">0</div></div>
+                <div class="stat-card"><h4>Alerts</h4><div class="val" id="stat-alerts">0</div></div>
+                <div class="stat-card danger"><h4>Blocked IPs</h4><div class="val" id="stat-blocked">0</div></div>
+                <div class="stat-card"><h4>Security Score</h4><div class="val" id="stat-score">100</div></div>
+            </section>
+
+            <section class="dashboard-grid">
+                <div class="panel">
+                    <div class="panel-header"><h3>Active Security Incidents</h3></div>
+                    <div class="scroll-area">
+                        <table>
+                            <thead><tr><th>ID</th><th>Title</th><th>IP</th><th>Sev</th><th>Action</th></tr></thead>
+                            <tbody id="table-incidents"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header"><h3>Service Health</h3></div>
+                    <div class="scroll-area health-grid" id="health-grid"></div>
+                </div>
+
+                <div class="panel wide">
+                    <div class="panel-header"><h3>Real-Time Security Logs</h3></div>
+                    <div class="scroll-area">
+                        <table>
+                            <thead><tr><th>Time</th><th>Service</th><th>Event</th><th>Source IP</th><th>Trace ID</th><th>Status</th></tr></thead>
+                            <tbody id="table-logs"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="toast">Ready</div>
+
+    <script>
+        const GATEWAY_URL = "http://localhost:8001";
+        let TOKEN = localStorage.getItem("token");
+
+        if (TOKEN) document.getElementById("login-overlay").style.display = "none";
+
+        async function parseJson(res) {
+            try { return await res.json(); } catch (_) { return {}; }
+        }
+
+        async function handleLogin() {
+            const user = document.getElementById("username").value.trim();
+            const pass = document.getElementById("password").value;
+            try {
+                const res = await fetch(`${GATEWAY_URL}/auth/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: user, password: pass })
+                });
+                const data = await parseJson(res);
+                if (res.ok && data.access_token) {
+                    localStorage.setItem("token", data.access_token);
+                    localStorage.setItem("username", data.username);
+                    localStorage.setItem("role", data.role);
+                    location.reload();
+                    return;
+                }
+                document.getElementById("login-error").style.display = "block";
+            } catch (e) {
+                showToast("Gateway not reachable on port 8001.");
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            location.reload();
+        }
+
+        async function refreshData() {
+            if (!TOKEN) return;
+            try {
+                const res = await fetch(`${GATEWAY_URL}/dashboard`, {
+                    headers: { "Authorization": `Bearer ${TOKEN}` }
+                });
+                const data = await parseJson(res);
+                if (!res.ok) {
+                    if (res.status === 401) logout();
+                    showToast(data.detail || "Dashboard refresh failed.");
+                    return;
+                }
+                renderDashboard(data);
+            } catch (e) {
+                showToast("Dashboard refresh failed.");
+            }
+        }
+
+        function renderDashboard(data) {
+            document.getElementById("user-display").innerText = `Agent: ${localStorage.getItem("username")} (${localStorage.getItem("role")})`;
+            document.getElementById("stat-logs").innerText = data.summary.total_logs;
+            document.getElementById("stat-threats").innerText = data.summary.active_threats;
+            document.getElementById("stat-incidents").innerText = data.summary.open_incidents;
+            document.getElementById("stat-alerts").innerText = data.summary.alerts_generated;
+            document.getElementById("stat-blocked").innerText = data.summary.blocked_ips;
+            document.getElementById("stat-score").innerText = data.summary.security_score;
+
+            const incTable = document.getElementById("table-incidents");
+            incTable.innerHTML = data.incidents.filter(i => i.status === "OPEN").map(i => `
+                <tr>
+                    <td>${i.incident_code}</td>
+                    <td>${i.title}</td>
+                    <td>${i.source_ip || "N/A"}</td>
+                    <td><span class="sev-pill ${i.severity}">${i.severity}</span></td>
+                    <td><button class="row-btn" onclick="resolveInc(${i.id})">RESOLVE</button></td>
+                </tr>
+            `).join("");
+
+            const logTable = document.getElementById("table-logs");
+            logTable.innerHTML = [...data.logs].reverse().slice(0, 20).map(l => `
+                <tr>
+                    <td>${new Date(l.timestamp).toLocaleTimeString()}</td>
+                    <td>${l.service}</td>
+                    <td>${l.event_type}</td>
+                    <td>${l.ip}</td>
+                    <td><code>${l.trace_id ? l.trace_id.substring(0, 8) : "---"}</code></td>
+                    <td>${l.status_code}</td>
+                </tr>
+            `).join("");
+
+            const healthGrid = document.getElementById("health-grid");
+            healthGrid.innerHTML = data.metrics.map(m => `
+                <div class="health-item">
+                    <div style="display: flex; justify-content: space-between; gap: 8px;">
+                        <h5>${m.service}</h5>
+                        <span style="color: var(--success); font-size: 0.7rem;">${m.status}</span>
+                    </div>
+                    <div style="margin: 6px 0;">Err Rate: ${m.error_rate}</div>
+                    <div class="health-bar"><div class="health-fill" style="width: ${m.cpu_usage}"></div></div>
+                </div>
+            `).join("");
+
+            if (data.service_errors && data.service_errors.length) {
+                showToast(`${data.service_errors.length} service check failed.`);
+            }
+        }
+
+        async function triggerSim(type) {
+            showToast(`Running ${type.replaceAll("-", " ")}...`);
+            const res = await fetch(`${GATEWAY_URL}/${type}`, {
+                method: "POST",
+                headers: { "Authorization": `Bearer ${TOKEN}` }
+            });
+            const data = await parseJson(res);
+            if (!res.ok) {
+                showToast(data.detail || "Simulation failed.");
+                return;
+            }
+            showToast(data.message || "Simulation complete.");
+            setTimeout(refreshData, 1200);
+        }
+
+        async function resolveInc(id) {
+            const res = await fetch(`${GATEWAY_URL}/resolve-incident/${id}`, {
+                method: "PATCH",
+                headers: { "Authorization": `Bearer ${TOKEN}` }
+            });
+            if (!res.ok) {
+                const data = await parseJson(res);
+                showToast(data.detail || "Resolve failed.");
+                return;
+            }
+            refreshData();
+        }
+
+        async function resetSecurityData() {
+            if (!confirm("Reset logs, threats, incidents, alerts, and blocked IPs?")) return;
+            const res = await fetch(`${GATEWAY_URL}/reset-security-data`, {
+                method: "DELETE",
+                headers: { "Authorization": `Bearer ${TOKEN}` }
+            });
+            const data = await parseJson(res);
+            showToast(data.message || "Reset complete.");
+            refreshData();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            toast.innerText = msg;
+            toast.style.display = "block";
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => toast.style.display = "none", 3000);
+        }
+
+        setInterval(refreshData, 5000);
+        refreshData();
+    </script>
+</body>
+</html>

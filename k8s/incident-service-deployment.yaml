@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incident-service
+  namespace: cloudsentinel
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: incident-service
+  template:
+    metadata:
+      labels:
+        app: incident-service
+    spec:
+      containers:
+      - name: incident-service
+        image: cloudsentinel-incident-service:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://cloudsentinel:password123@postgres:5432/cloudsentinel"
+        livenessProbe:
+          httpGet: { path: "/health", port: 8000 }
+          initialDelaySeconds: 10
+        readinessProbe:
+          httpGet: { path: "/health", port: 8000 }
+          initialDelaySeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: incident-service
+  namespace: cloudsentinel
+spec:
+  type: ClusterIP
+  selector:
+    app: incident-service
+  ports:
+  - port: 8000
+    targetPort: 8000
